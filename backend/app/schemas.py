@@ -45,6 +45,7 @@ class ReportOut(BaseModel):
     dimensions: dict[str, Any]
     core_metrics: dict[str, Any]
     eeat: Optional[dict[str, Any]] = None   # EEAT 四维（旧报告可能为 None）
+    prediction: Optional[dict[str, Any]] = None   # 预测提升模拟器（旧报告可能为 None）
     findings: dict[str, Any]
     performance: dict[str, Any]
     keyword_matrix: dict[str, Any]
@@ -126,6 +127,8 @@ class ResetPasswordIn(BaseModel):
 class TokenInfoOut(BaseModel):
     task_cost: int
     signup_bonus: int
+    competitor_cost: int = 15
+    auto_competitor_cost: int = 25
 
 
 class OnboardingIn(BaseModel):
@@ -156,3 +159,37 @@ class AdminReportOut(BaseModel):
     grade_label: Optional[str] = ""
     eeat_score: Optional[float] = None
     created_at: dt.datetime
+
+
+class CompetitorIn(BaseModel):
+    """竞品对比请求：1~5 个竞品官网。"""
+    urls: list[str] = Field(..., min_length=1, max_length=5,
+                            description="竞品官网 URL，1~5 个")
+
+
+class CompetitorRowOut(BaseModel):
+    """单个站点的对比行。"""
+    url: str
+    name: str = ""
+    is_mine: bool = False
+    overall_score: Optional[float] = None
+    grade: Optional[str] = ""
+    eeat_overall: Optional[float] = None
+    recognition_rate: Optional[float] = None
+    dimensions: dict[str, float] = {}
+    vitals: dict[str, Any] = {}
+    text_length: int = 0
+    jsonld_count: int = 0
+    available: bool = True
+    error: str = ""
+
+
+class CompetitorOut(BaseModel):
+    id: int
+    report_id: int
+    status: str
+    percent: int = 0
+    message: str = ""
+    result: Optional[dict[str, Any]] = None
+    source: str = "manual"
+    token_balance: Optional[int] = None

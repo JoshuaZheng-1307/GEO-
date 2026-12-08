@@ -285,7 +285,15 @@
 
     <!-- 优先级矩阵与优化建议 -->
     <section class="card reveal" :style="{ '--delay': '400ms' }">
-      <header class="card-head"><h2>优化建议</h2></header>
+      <header class="card-head">
+        <h2>优化建议</h2>
+        <router-link :to="`/reports/${id}/optimize`" class="patch-link">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 3v12M7 10l5 5 5-5M4 21h16" />
+          </svg>
+          一键优化材料包
+        </router-link>
+      </header>
       <div class="suggestion-list">
         <div v-for="p in findings.priority" :key="p.order" class="suggestion"
              :style="{ '--i': p.order }">
@@ -297,6 +305,169 @@
           <p>{{ p.suggestion }}</p>
         </div>
       </div>
+    </section>
+
+    <!-- 优化收益模拟器 -->
+    <section v-if="prediction" class="card reveal" :style="{ '--delay': '440ms' }">
+      <header class="card-head">
+        <h2>优化收益模拟器</h2>
+        <span class="pred-total">
+          当前 <b>{{ prediction.current }}</b>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          预计 <b class="pred-target">{{ displayPredicted }}</b>
+        </span>
+      </header>
+      <p class="sub">
+        勾选你计划执行的整改项，实时预测 GEM 分数变化——每一分都来自评分公式的确定性推演，不是拍脑袋。
+      </p>
+
+      <div class="pred-track">
+        <div class="pred-track-bar">
+          <i class="pred-track-fill" :style="{ width: predictedPct + '%' }"></i>
+          <span class="pred-track-cur" :style="{ left: prediction.current + '%' }">
+            {{ prediction.current }}
+          </span>
+          <span class="pred-track-full" :style="{ left: prediction.full + '%' }">
+            上限 {{ prediction.full }}
+          </span>
+        </div>
+        <div class="pred-legend">
+          <span>快速见效（低工作量项全做）<b class="up">{{ prediction.quick_wins }}</b></span>
+          <span>全面优化（全部采纳）<b class="up">{{ prediction.full }}</b></span>
+        </div>
+      </div>
+
+      <div class="pred-list">
+        <label v-for="it in prediction.items" :key="it.id" class="pred-item"
+               :class="{ on: predSelected[it.id] }">
+          <input type="checkbox" v-model="predSelected[it.id]" />
+          <span class="dim-badge" :class="'dim-' + it.dim">{{ it.dim }}</span>
+          <span class="pred-t">{{ it.title }}</span>
+          <span class="effort" :class="'eff-' + it.effort">
+            {{ { low: '快速', medium: '中等', high: '较大' }[it.effort] }}
+          </span>
+          <b class="gain">+{{ it.gain.toFixed(1) }}</b>
+        </label>
+      </div>
+      <p class="pred-disclaimer">{{ prediction.disclaimer }}</p>
+    </section>
+
+    <!-- 竞品对比 -->
+    <section class="card reveal" :style="{ '--delay': '480ms' }">
+      <header class="card-head">
+        <h2>竞品对比</h2>
+        <span v-if="compare?.result" class="verdict-tag" :class="verdict.behind > verdict.lead ? 'bad' : 'good'">
+          {{ verdict.behind > verdict.lead
+            ? `落后 ${verdict.behind} / 领先 ${verdict.lead} 个维度`
+            : `领先 ${verdict.lead} / 落后 ${verdict.behind} 个维度` }}
+        </span>
+      </header>
+
+      <!-- 发起对比 -->
+      <template v-if="!hasResult">
+        <p class="sub">
+          添加 1~5 个竞品官网，系统会用与你这份报告<b>完全相同的关键词集</b>对竞品整站量化，
+          逐维度对比 AI 可见度。消耗 <b>{{ pricing.competitor_cost }} token</b>（失败自动退款）。
+        </p>
+        <div class="comp-inputs">
+          <div v-for="(u, i) in compUrls" :key="i" class="comp-row">
+            <input v-model.trim="compUrls[i]" type="url" placeholder="https://competitor.com/" />
+            <button class="comp-del" @click="compUrls.splice(i, 1)" title="移除">✕</button>
+          </div>
+          <button v-if="compUrls.length < 5" class="comp-add" @click="compUrls.push('')">
+            ＋ 添加竞品
+          </button>
+        </div>
+        <div class="comp-actions">
+          <button class="comp-auto" :disabled="compRunning" @click="startAutoCompare"
+                  title="AI 检索同类产品官网，自动量化 TOP5 并生成优势/不足分析">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="3" /><path d="M12 2v4M12 18v4M2 12h4M18 12h4" />
+            </svg>
+            AI 自动发现同类 TOP5（{{ pricing.auto_competitor_cost }} token）
+          </button>
+          <button class="comp-run" :disabled="compRunning || validCompUrls.length === 0" @click="startCompare">
+            <span v-if="compRunning" class="spin-mini"></span>
+            {{ compRunning ? '对比中…' : `开始对比（${pricing.competitor_cost} token）` }}
+          </button>
+          <span v-if="!auth.isLoggedIn.value" class="comp-note">请先登录后使用</span>
+        </div>
+        <div v-if="compRunning" class="comp-progress">
+          <div class="bar"><i :style="{ width: (compare?.percent || 5) + '%' }"></i></div>
+          <span>{{ compare?.message || '已提交到队列…' }}</span>
+        </div>
+        <p v-if="compError" class="comp-err">{{ compError }}</p>
+      </template>
+
+      <!-- 对比结果 -->
+      <template v-else>
+        <div class="comp-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>站点</th>
+                <th>GEM</th>
+                <th>EEAT</th>
+                <th>识别率</th>
+                <th v-for="d in DIM_CODES" :key="d">{{ d }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in compareRows" :key="row.url" :class="{ mine: row.is_mine, dead: !row.available }">
+                <td class="comp-site">
+                  <b>{{ row.name || row.url }}</b>
+                  <i>{{ row.url }}</i>
+                  <span v-if="row.is_mine" class="mine-tag">我的站点</span>
+                  <span v-if="!row.available" class="dead-tag">分析失败：{{ row.error }}</span>
+                </td>
+                <td><b class="num" :class="bestClass(row, 'overall_score')">{{ fmt(row.overall_score) }}</b><i class="grade">{{ row.grade }}</i></td>
+                <td class="num">{{ fmt(row.eeat_overall) }}</td>
+                <td class="num">{{ fmt(row.recognition_rate) }}%</td>
+                <td v-for="d in DIM_CODES" :key="d"
+                    class="num" :class="bestClass(row, 'dim:' + d)">
+                  {{ fmt(row.dimensions[d]) }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="comp-fair">
+          对比方法：所有站点使用同一关键词集与同一评分模型；性能数据为各站点单次实测（存在网络波动）。
+        </p>
+
+        <!-- AI 优势/不足分析 -->
+        <div v-if="analysis.advantages?.length || analysis.my_gaps?.length" class="comp-analysis">
+          <h3>
+            竞品优势 · 我的不足
+            <span v-if="compare.source === 'auto'" class="auto-tag">AI 自动发现</span>
+          </h3>
+
+          <div v-if="analysis.advantages.length" class="ana-block">
+            <h4>他们的优势（可验证事实）</h4>
+            <p v-for="(a, i) in analysis.advantages" :key="'adv' + i" class="ana-line adv">
+              <span v-if="a.dim" class="dim-badge" :class="'dim-' + a.dim">{{ a.dim }}</span>
+              <b class="ana-name">{{ a.name }}</b>
+              <span class="ana-text">{{ a.text }}</span>
+            </p>
+          </div>
+
+          <div v-if="analysis.my_gaps.length" class="ana-block">
+            <h4>你的不足与建议（按差距排序）</h4>
+            <p v-for="g in analysis.my_gaps" :key="'gap' + g.dim" class="ana-line gap-line">
+              <span class="dim-badge" :class="'dim-' + g.dim">{{ g.dim }}</span>
+              <b class="gap-num">落后 {{ Math.abs(g.gap) }} 分</b>
+              <span class="ana-text">{{ g.name }}：{{ g.suggestion }}</span>
+            </p>
+          </div>
+
+          <p class="ana-note">
+            分析基于评分分数差与可验证页面信号（内容量 / 结构化数据 / 识别率），
+            不对任何企业作主观评价。
+          </p>
+        </div>
+
+        <button class="comp-again" @click="resetCompare">重新对比</button>
+      </template>
     </section>
 
     <router-link to="/" class="back-link">
@@ -316,6 +487,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import * as echarts from 'echarts'
 import api from '../api'
+import { auth } from '../store/auth'
 
 const props = defineProps({ id: String })
 const report = ref(null)
@@ -425,7 +597,157 @@ const findings = computed(() => report.value?.findings || {})
 const dimensionList = computed(() => {
   const dims = report.value?.dimensions || {}
   return Object.entries(dims).map(([code, d]) => ({ code, ...d }))
+
 })
+
+/* ============ 优化收益模拟器 ============ */
+const prediction = computed(() => report.value?.prediction || null)
+const predSelected = reactive({})
+const predAnimated = ref(0)
+
+watch(() => report.value?.prediction, (p) => {
+  if (!p) return
+  predAnimated.value = p.current
+})
+
+const selectedGain = computed(() =>
+  Object.entries(predSelected)
+    .filter(([, on]) => on)
+    .reduce((sum, [id]) => {
+      const it = prediction.value?.items?.find((x) => x.id === id)
+      return sum + (it?.gain || 0)
+    }, 0))
+
+const predictedNum = computed(() => {
+  const p = prediction.value
+  if (!p) return 0
+  return Math.min(p.full, p.current + selectedGain.value)
+})
+
+// 预测分数数字滚动
+watch(predictedNum, (target) => {
+  const from = predAnimated.value
+  const start = performance.now()
+  const tick = (t) => {
+    const prog = Math.min(1, (t - start) / 500)
+    const e = 1 - Math.pow(1 - prog, 3)
+    predAnimated.value = from + (target - from) * e
+    if (prog < 1) requestAnimationFrame(tick)
+  }
+  requestAnimationFrame(tick)
+})
+
+const displayPredicted = computed(() => predAnimated.value.toFixed(1))
+const predictedPct = computed(() => predictedNum.value)
+
+/* ============ 竞品对比 ============ */
+const DIM_CODES = ['S', 'H', 'E1', 'E2', 'P']
+const pricing = ref({ competitor_cost: 15 })
+const compUrls = ref([''])
+const compare = ref(null)
+const compRunning = ref(false)
+const compError = ref('')
+let compTimer = null
+
+const validCompUrls = computed(() =>
+  compUrls.value.filter((u) => /^https?:\/\/.+/i.test(u)))
+
+const hasResult = computed(() =>
+  compare.value?.result?.rows?.length > 0 && ['done'].includes(compare.value.status))
+
+const compareRows = computed(() => {
+  const rows = compare.value?.result?.rows || []
+  const mine = compare.value?.result?.mine
+  if (!mine) return rows
+  return [mine, ...rows]
+})
+
+const verdict = computed(() => compare.value?.result?.verdict || { lead: 0, behind: 0 })
+const analysis = computed(() => compare.value?.result?.analysis || {})
+
+function fmt(v) {
+  return v == null ? '—' : Number(v).toFixed(1)
+}
+
+function bestClass(row, key) {
+  const rows = compareRows.value.filter((r) => r.available)
+  if (rows.length < 2 || !row.available) return ''
+  const getVal = (r) => key.startsWith('dim:')
+    ? r.dimensions?.[key.slice(4)]
+    : r[key.startsWith('dim:') ? key.slice(4) : key]
+  const best = Math.max(...rows.map(getVal).filter((v) => v != null))
+  return getVal(row) === best ? 'best' : ''
+}
+
+onMounted(async () => {
+  try { pricing.value = (await api.pricing()).data } catch { /* ignore */ }
+  // 恢复该报告最近一次对比
+  try {
+    const { data } = await api.latestCompare(props.id)
+    compare.value = data
+    if (['pending', 'running'].includes(data.status)) startCompPoll(data.id)
+  } catch { /* 尚未发起过 */ }
+})
+
+function startCompare() {
+  compError.value = ''
+  compRunning.value = true
+  api.createCompare(props.id, validCompUrls.value)
+    .then(({ data }) => {
+      compare.value = data
+      if (auth.isLoggedIn.value && typeof data.token_balance === 'number') {
+        auth.setBalance(data.token_balance)
+      }
+      startCompPoll(data.id)
+    })
+    .catch((e) => {
+      compRunning.value = false
+      compError.value = e.message || '发起对比失败'
+    })
+}
+
+function startCompPoll(compareId) {
+  compRunning.value = true
+  compTimer = setInterval(async () => {
+    try {
+      const { data } = await api.getCompare(compareId)
+      compare.value = data
+      if (['done', 'failed'].includes(data.status)) {
+        clearInterval(compTimer)
+        compTimer = null
+        compRunning.value = false
+        if (data.status === 'failed') compError.value = data.message || '对比失败'
+      }
+    } catch {
+      /* 轮询失败静默重试 */
+    }
+  }, 2000)
+}
+
+function resetCompare() {
+  compare.value = null
+  compUrls.value = ['']
+  compError.value = ''
+}
+
+function startAutoCompare() {
+  compError.value = ''
+  compRunning.value = true
+  api.autoCompare(props.id)
+    .then(({ data }) => {
+      compare.value = data
+      if (auth.isLoggedIn.value && typeof data.token_balance === 'number') {
+        auth.setBalance(data.token_balance)
+      }
+      startCompPoll(data.id)
+    })
+    .catch((e) => {
+      compRunning.value = false
+      compError.value = e.message || 'AI 竞品发现失败'
+    })
+}
+
+onBeforeUnmount(() => { if (compTimer) clearInterval(compTimer) })
 
 /* ============ 仪表盘 SVG 动画 ============ */
 const gaugeStyle = computed(() => {
@@ -1115,5 +1437,269 @@ td { padding: 10px 8px; border-bottom: 1px solid rgba(255,255,255,0.04); }
   .grid { grid-template-columns: 1fr; }
   .hero { flex-direction: column; align-items: flex-start; }
   .hero-codes { width: 100%; }
+}
+
+/* ============ 优化收益模拟器 ============ */
+.pred-total {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 13px; color: var(--text-mute);
+  font-feature-settings: 'tnum';
+}
+.pred-total b { font-size: 16px; color: var(--text); }
+.pred-total .pred-target { color: #7be0a2; font-size: 18px; }
+.pred-total svg { color: var(--text-mute); }
+
+.pred-track { margin: 6px 0 18px; }
+.pred-track-bar {
+  position: relative;
+  height: 12px; border-radius: 999px;
+  background: rgba(255,255,255,0.07);
+  margin-bottom: 10px;
+}
+.pred-track-fill {
+  position: absolute; left: 0; top: 0; bottom: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #4f7cff, #7be0a2);
+  transition: width 600ms var(--ease-out);
+  box-shadow: 0 0 16px rgba(91, 140, 255, 0.4);
+}
+.pred-track-cur, .pred-track-full {
+  position: absolute; top: 18px;
+  transform: translateX(-50%);
+  font-size: 11px; color: var(--text-mute);
+  font-feature-settings: 'tnum';
+}
+.pred-track-cur { color: var(--text-soft); font-weight: 700; }
+.pred-legend {
+  display: flex; gap: 22px;
+  font-size: 11.5px; color: var(--text-mute);
+}
+.pred-legend b { color: #7be0a2; font-feature-settings: 'tnum'; margin-left: 4px; }
+
+.pred-list {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+  margin: 14px 0 10px;
+}
+.pred-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: rgba(255,255,255,0.03);
+  cursor: pointer; user-select: none;
+  transition: all var(--t-fast) var(--ease);
+}
+.pred-item:hover { background: rgba(255,255,255,0.06); }
+.pred-item.on {
+  border-color: rgba(80, 200, 120, 0.45);
+  background: rgba(80, 200, 120, 0.08);
+}
+.pred-item input { accent-color: #50c878; }
+.dim-badge {
+  font-size: 10.5px; font-weight: 800;
+  padding: 3px 7px; border-radius: 5px;
+  color: #fff; flex-shrink: 0;
+}
+.dim-S { background: #5b8cff; } .dim-H { background: #9d5bff; }
+.dim-E1 { background: #f0a46a; } .dim-E2 { background: #50c878; }
+.dim-P { background: #ff7a7a; }
+.pred-t { flex: 1; font-size: 12.5px; color: var(--text); }
+.effort {
+  font-size: 10.5px; padding: 2px 8px;
+  border-radius: 999px; border: 1px solid transparent; flex-shrink: 0;
+}
+.eff-low { color: #7be0a2; background: rgba(80,200,120,0.1); border-color: rgba(80,200,120,0.3); }
+.eff-medium { color: #ffc857; background: rgba(240,180,90,0.1); border-color: rgba(240,180,90,0.3); }
+.eff-high { color: #ff8a8a; background: rgba(255,120,120,0.1); border-color: rgba(255,120,120,0.3); }
+.gain {
+  color: #7be0a2; font-size: 13px; font-weight: 800;
+  font-feature-settings: 'tnum'; flex-shrink: 0;
+}
+.pred-disclaimer {
+  font-size: 11px; color: var(--text-mute);
+  border-top: 1px dashed var(--border);
+  padding-top: 10px; margin: 6px 0 0;
+}
+
+/* ============ 竞品对比 ============ */
+.verdict-tag {
+  font-size: 12px; font-weight: 700;
+  padding: 4px 12px; border-radius: 999px;
+}
+.verdict-tag.good { color: #7be0a2; background: rgba(80,200,120,0.12); border: 1px solid rgba(80,200,120,0.3); }
+.verdict-tag.bad { color: #ff8a8a; background: rgba(255,120,120,0.12); border: 1px solid rgba(255,120,120,0.3); }
+
+.comp-inputs { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 14px; }
+.comp-row { display: flex; gap: 8px; }
+.comp-row input {
+  flex: 1;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  color: var(--text);
+  padding: 9px 13px; font-size: 13px;
+}
+.comp-row input:focus { outline: none; border-color: rgba(91,140,255,0.55); }
+.comp-del {
+  width: 36px; border-radius: var(--r-sm);
+  border: 1px solid var(--border);
+  background: rgba(255,255,255,0.04);
+  color: var(--text-mute); cursor: pointer;
+  transition: all var(--t-fast) var(--ease);
+}
+.comp-del:hover { color: #ff8a8a; border-color: rgba(255,120,120,0.4); }
+.comp-add {
+  align-self: flex-start;
+  padding: 8px 16px;
+  border-radius: var(--r-sm);
+  border: 1px dashed rgba(91,140,255,0.4);
+  background: rgba(91,140,255,0.06);
+  color: #a9c4ff; font-size: 12.5px; cursor: pointer;
+  transition: all var(--t-fast) var(--ease);
+}
+.comp-add:hover { background: rgba(91,140,255,0.12); }
+.comp-actions { display: flex; align-items: center; gap: 14px; }
+.comp-run {
+  padding: 10px 22px;
+  border: none; border-radius: var(--r-sm);
+  background: var(--accent-grad);
+  color: #fff; font-size: 13.5px; font-weight: 700;
+  cursor: pointer;
+  display: inline-flex; align-items: center; gap: 8px;
+  box-shadow: var(--accent-glow);
+  transition: all var(--t-fast) var(--ease);
+}
+.comp-run:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.08); }
+.comp-run:disabled { opacity: 0.55; cursor: not-allowed; }
+.spin-mini {
+  width: 13px; height: 13px; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff;
+  animation: spin 0.7s linear infinite;
+}
+.comp-note { font-size: 12px; color: var(--text-mute); }
+.comp-progress { margin-top: 14px; }
+.comp-progress .bar {
+  height: 6px; border-radius: 999px; overflow: hidden;
+  background: rgba(255,255,255,0.07); margin-bottom: 6px;
+}
+.comp-progress .bar i {
+  display: block; height: 100%;
+  background: var(--accent-grad);
+  border-radius: 999px;
+  transition: width 600ms var(--ease-out);
+}
+.comp-progress span { font-size: 12px; color: var(--text-mute); }
+.comp-err {
+  font-size: 12px; color: #ff8a8a;
+  background: rgba(255,120,120,0.1);
+  border: 1px solid rgba(255,120,120,0.25);
+  border-radius: var(--r-sm);
+  padding: 8px 12px; margin: 12px 0 0;
+}
+
+.comp-wrap { overflow-x: auto; margin: 12px 0; }
+.comp-wrap table { width: 100%; border-collapse: collapse; min-width: 680px; }
+.comp-wrap th, .comp-wrap td {
+  padding: 11px 14px; text-align: left; font-size: 13px;
+}
+.comp-wrap th {
+  color: var(--text-mute); font-size: 11.5px; font-weight: 600;
+  border-bottom: 1px solid var(--border);
+}
+.comp-wrap tbody tr { border-bottom: 1px solid rgba(255,255,255,0.03); }
+.comp-wrap tbody tr.mine { background: rgba(91, 140, 255, 0.08); }
+.comp-wrap tbody tr.dead { opacity: 0.55; }
+.comp-site b { display: block; font-size: 13px; }
+.comp-site i {
+  display: block; font-style: normal; font-size: 11px;
+  color: var(--text-mute); max-width: 220px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.mine-tag, .dead-tag {
+  display: inline-block; margin-top: 4px;
+  font-size: 10px; font-weight: 700;
+  padding: 2px 8px; border-radius: 999px;
+}
+.mine-tag { color: #a9c4ff; background: rgba(91,140,255,0.15); }
+.dead-tag { color: #ff8a8a; background: rgba(255,120,120,0.12); }
+.num { font-feature-settings: 'tnum'; }
+.num.best { color: #7be0a2; font-weight: 800; }
+.grade { font-style: normal; font-size: 10.5px; color: var(--text-mute); margin-left: 5px; }
+.comp-fair { font-size: 11px; color: var(--text-mute); margin: 4px 0 12px; }
+.comp-again {
+  padding: 8px 18px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border-2);
+  background: rgba(255,255,255,0.05);
+  color: var(--text-soft); font-size: 12.5px; cursor: pointer;
+  transition: all var(--t-fast) var(--ease);
+}
+.comp-again:hover { background: rgba(255,255,255,0.09); color: var(--text); }
+
+.patch-link {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12.5px; font-weight: 700;
+  color: #cdb6ff;
+  background: linear-gradient(135deg, rgba(157,91,255,0.14), rgba(91,140,255,0.14));
+  border: 1px solid rgba(157,91,255,0.4);
+  border-radius: var(--r-sm);
+  padding: 6px 14px;
+  text-decoration: none;
+  transition: all var(--t-fast) var(--ease);
+}
+.patch-link:hover { filter: brightness(1.2); color: #e2d3ff; }
+
+.comp-auto {
+  padding: 10px 18px;
+  border: 1px solid rgba(157, 91, 255, 0.45);
+  border-radius: var(--r-sm);
+  background: linear-gradient(135deg, rgba(157,91,255,0.16), rgba(91,140,255,0.16));
+  color: #cdb6ff; font-size: 13px; font-weight: 700;
+  cursor: pointer;
+  display: inline-flex; align-items: center; gap: 8px;
+  transition: all var(--t-fast) var(--ease);
+}
+.comp-auto:hover:not(:disabled) { filter: brightness(1.2); transform: translateY(-1px); }
+.comp-auto:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.comp-analysis {
+  margin: 14px 0 12px;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: rgba(255,255,255,0.03);
+}
+.comp-analysis h3 {
+  margin: 0 0 12px; font-size: 14px;
+  display: flex; align-items: center; gap: 10px;
+}
+.auto-tag {
+  font-size: 10.5px; font-weight: 800;
+  color: #cdb6ff;
+  background: rgba(157,91,255,0.14);
+  border: 1px solid rgba(157,91,255,0.35);
+  padding: 2px 9px; border-radius: 999px;
+}
+.ana-block { margin-bottom: 14px; }
+.ana-block h4 {
+  margin: 0 0 8px; font-size: 12px; color: var(--text-mute);
+  font-weight: 600;
+}
+.ana-line {
+  display: flex; align-items: baseline; gap: 10px;
+  margin: 0 0 8px; font-size: 12.5px; line-height: 1.6;
+}
+.ana-line.adv .ana-name { color: #7be0a2; flex-shrink: 0; }
+.ana-line .ana-name { flex-shrink: 0; }
+.ana-line .ana-text { color: var(--text-soft); }
+.gap-num { color: #ff8a8a; flex-shrink: 0; font-feature-settings: 'tnum'; }
+.ana-note {
+  font-size: 11px; color: var(--text-mute);
+  border-top: 1px dashed var(--border);
+  padding-top: 10px; margin: 4px 0 0;
+}
+
+@media (max-width: 760px) {
+  .pred-list { grid-template-columns: 1fr; }
 }
 </style>

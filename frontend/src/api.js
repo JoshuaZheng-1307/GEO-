@@ -37,6 +37,11 @@ export default {
   listReports: (taskId) => api.get(`/tasks/${taskId}/reports`),
   getReport: (id) => api.get(`/reports/${id}`),
   getHistory: (id) => api.get(`/reports/${id}/history`),
+  getPatchkit: (reportId) => api.get(`/reports/${reportId}/patchkit`),
+  latestCompare: (reportId) => api.get(`/reports/${reportId}/competitors/latest`),
+  createCompare: (reportId, urls) => api.post(`/reports/${reportId}/competitors`, { urls }),
+  autoCompare: (reportId) => api.post(`/reports/${reportId}/competitors/auto`),
+  getCompare: (id) => api.get(`/competitors/${id}`),
   suggestKeywords: (url, top = 12) => api.get('/keyword-suggestions', { params: { url, top } }),
   siteProfile: (url, hint = null) => api.post('/site-profile', { url, hint }),
 

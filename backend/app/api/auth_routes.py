@@ -7,9 +7,10 @@ from app.database import get_db
 from app.models import MonitorReport, MonitorTask, TokenTx, User
 from app.schemas import (LoginIn, RegisterIn, RechargeIn, ResetPasswordIn,
                          SetActiveIn, SetRoleIn, TokenInfoOut, TxOut, UserOut)
-from app.services.auth import (SIGNUP_BONUS, TASK_COST, charge_tokens,
-                               create_access_token, get_current_user,
-                               hash_password, require_admin, verify_password)
+from app.services.auth import (AUTO_COMPETITOR_COST, COMPETITOR_COST, SIGNUP_BONUS,
+                               TASK_COST, charge_tokens, create_access_token,
+                               get_current_user, hash_password, require_admin,
+                               verify_password)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 admin_router = APIRouter(prefix="/api/admin", tags=["admin"],
@@ -21,8 +22,10 @@ admin_router = APIRouter(prefix="/api/admin", tags=["admin"],
 # ---------------------------------------------------------------------------
 @router.get("/pricing", response_model=TokenInfoOut)
 def pricing():
-    """计费规则（公开）：每次监测消耗多少、注册送多少。"""
-    return TokenInfoOut(task_cost=TASK_COST, signup_bonus=SIGNUP_BONUS)
+    """计费规则（公开）：每次监测/竞品对比消耗多少、注册送多少。"""
+    return TokenInfoOut(task_cost=TASK_COST, signup_bonus=SIGNUP_BONUS,
+                        competitor_cost=COMPETITOR_COST,
+                        auto_competitor_cost=AUTO_COMPETITOR_COST)
 
 
 @router.post("/register", response_model=UserOut, status_code=201)

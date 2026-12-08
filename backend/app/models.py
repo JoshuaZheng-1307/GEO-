@@ -79,6 +79,7 @@ class MonitorReport(Base):
     dimensions = Column(JSON, nullable=False)      # 五维得分 + 等级 + 说明
     core_metrics = Column(JSON, nullable=False)    # 核心指标汇总
     eeat = Column(JSON, nullable=True)             # EEAT 四维（经验/专业性/权威性/可信度）
+    prediction = Column(JSON, nullable=True)       # 预测提升模拟器（整改项收益推演）
     findings = Column(JSON, nullable=False)        # 关键发现 + 改进优先级
     performance = Column(JSON, nullable=False)     # Core Web Vitals + 资源统计
     keyword_matrix = Column(JSON, nullable=False) # 多引擎 x 多关键词识别矩阵
@@ -88,6 +89,25 @@ class MonitorReport(Base):
     created_at = Column(DateTime, default=dt.datetime.utcnow, nullable=False)
 
     task = relationship("MonitorTask", back_populates="reports")
+
+
+class CompetitorCompare(Base):
+    """一次竞品对比任务：我方报告 vs N 个竞品官网（同一关键词集，公平比较）。"""
+    __tablename__ = "competitor_compares"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    report_id = Column(Integer, ForeignKey("monitor_reports.id", ondelete="CASCADE"),
+                       nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    source = Column(String(16), default="manual", nullable=False)  # manual=手填 / auto=AI 发现
+    status = Column(String(16), default="pending", nullable=False)  # pending/running/done/failed
+    percent = Column(Integer, default=0, nullable=False)
+    message = Column(String(500), default="")
+    my_summary = Column(JSON, nullable=True)     # 我方摘要（来自报告）
+    competitors = Column(JSON, nullable=True)    # 对比结果数组
+    error = Column(String(500), nullable=True)
+    created_at = Column(DateTime, default=dt.datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=dt.datetime.utcnow, onupdate=dt.datetime.utcnow)
 
 
 Base.metadata.create_all  # 占位，实际建表在 init_db()

@@ -3,6 +3,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import App from './App.vue'
 import Dashboard from './views/Dashboard.vue'
 import ReportDetail from './views/ReportDetail.vue'
+import Optimize from './views/Optimize.vue'
 import Login from './views/Login.vue'
 import Admin from './views/Admin.vue'
 import Onboarding from './views/Onboarding.vue'
@@ -18,6 +19,7 @@ const router = createRouter({
     { path: '/onboarding', component: Onboarding, meta: { onboarding: true } },
     { path: '/admin', component: Admin, meta: { admin: true } },
     { path: '/reports/:id', component: ReportDetail, props: true },
+    { path: '/reports/:id/optimize', component: Optimize, props: true },
   ],
   scrollBehavior() { return { top: 0 } },
 })

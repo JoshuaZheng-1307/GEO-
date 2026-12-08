@@ -24,6 +24,8 @@ from app.models import TokenTx, User
 # ---------------------------------------------------------------------------
 TASK_COST = 10          # 每次监测消耗 token
 SIGNUP_BONUS = 50       # 注册赠送 token
+COMPETITOR_COST = settings.COMPETITOR_COST   # 手填竞品对比消耗 token
+AUTO_COMPETITOR_COST = settings.AUTO_COMPETITOR_COST  # AI 自动发现竞品消耗 token
 _PBKDF2_ROUNDS = 100_000
 _TOKEN_TTL_SECONDS = 7 * 24 * 3600   # 7 天
 

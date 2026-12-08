@@ -15,6 +15,7 @@ import pandas as pd
 from app.config import settings
 from app.services.eeat import compute_eeat
 from app.services.parser import PageFeatures, keyword_hits
+from app.services.prediction import build_prediction
 
 # ---------------------------------------------------------------------------
 # 维度与子指标权重
@@ -425,7 +426,14 @@ def analyze(f: PageFeatures, crawl_perf: dict, keywords: list, engines: list,
     signature = hashlib.md5(
         f"{f.url}|{overall}|{sorted(dimension_scores.items())}".encode()).hexdigest()[:16]
 
+    # 预测提升模拟器：与报告同一套评分公式，逐项推演整改收益
+    try:
+        prediction = build_prediction(f, crawl_perf, recognition_rate, engines, overall)
+    except Exception:  # 预测失败不阻断报告
+        prediction = None
+
     return {
+        "prediction": prediction,
         "url": f.url,
         "overall_score": overall,
         "grade": _grade(overall).replace("级", ""),

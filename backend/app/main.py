@@ -6,7 +6,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from app.api.auth_routes import admin_router, router as auth_router
+from app.api.competitor_routes import router as competitor_router
 from app.api.onboarding_routes import router as onboarding_router
+from app.api.patchkit_routes import router as patchkit_router
 from app.api.routes import router
 from app.database import Base, engine, SessionLocal
 from app.models import MonitorReport, MonitorTask, User  # noqa: F401 确保建表
@@ -30,6 +32,8 @@ app.include_router(router)
 app.include_router(auth_router)
 app.include_router(admin_router)
 app.include_router(onboarding_router)
+app.include_router(competitor_router)
+app.include_router(patchkit_router)
 
 # 默认管理员：admin / 123456（可用 GEO_ADMIN_PASSWORD 覆盖）
 ADMIN_USERNAME = os.environ.get("GEO_ADMIN_USERNAME", "admin")
@@ -46,6 +50,8 @@ def init_db():
             "ALTER TABLE monitor_tasks ADD COLUMN IF NOT EXISTS hint VARCHAR(200)",
             "ALTER TABLE monitor_reports ADD COLUMN IF NOT EXISTS eeat JSON",
             "ALTER TABLE monitor_tasks ADD COLUMN IF NOT EXISTS user_id INTEGER",
+            "ALTER TABLE monitor_reports ADD COLUMN IF NOT EXISTS prediction JSON",
+            "ALTER TABLE competitor_compares ADD COLUMN IF NOT EXISTS source VARCHAR(16) DEFAULT 'manual'",
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS company_name VARCHAR(200)",
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS business VARCHAR(500)",
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS onboarded BOOLEAN DEFAULT FALSE",
