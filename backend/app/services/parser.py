@@ -85,6 +85,7 @@ class PageFeatures:
     url: str = ""
     title: str = ""
     meta_description: str = ""
+    meta_robots: str = ""          # <meta name="robots"> 内容（noindex/nofollow 检查）
     canonical: str = ""
     lang: str = ""
     is_https: bool = False
@@ -140,6 +141,8 @@ def parse_page(html: str, url: str) -> PageFeatures:
     # <head> 元信息
     meta_desc = soup.find("meta", attrs={"name": re.compile(r"^description$", re.I)})
     f.meta_description = (meta_desc.get("content", "") if meta_desc else "").strip()
+    robots_meta = soup.find("meta", attrs={"name": re.compile(r"^robots$", re.I)})
+    f.meta_robots = (robots_meta.get("content", "") if robots_meta else "").strip()
     canonical_tag = soup.find("link", attrs={"rel": re.compile(r"canonical", re.I)})
     f.canonical = canonical_tag.get("href", "") if canonical_tag else ""
     html_tag = soup.find("html")

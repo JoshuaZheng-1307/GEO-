@@ -8,10 +8,12 @@ import redis
 
 from app.config import settings
 from app.database import SessionLocal
-from app.models import CompetitorCompare, MonitorReport, MonitorTask, User
+from app.models import CompetitorCompare, MonitorReport, MonitorTask, SeoCheck, User
 from app.services.analyzer import analyze
-from app.services.auth import AUTO_COMPETITOR_COST, COMPETITOR_COST, TASK_COST, charge_tokens
-from app.services.competitor import analyze_site_compact, discover_competitors
+from app.services.auth import (AUTO_COMPETITOR_COST, COMPETITOR_COST, SEO_COST,
+                               TASK_COST, charge_tokens)
+from app.services.competitor import analyze_site_compact, discover_competitors, fetch_features
+from app.services.seo import build_seo_result
 from app.services.crawler import crawl_sync
 from app.services.parser import parse_page
 from app.services.site_profiler import profile_site
@@ -145,6 +147,68 @@ def run_monitor(self, task_id: int):
             _publish(task_id, 100, "failed", str(exc)[:200], status="failed")
             raise
 
+    finally:
+        db.close()
+
+
+# ---------------------------------------------------------------------------
+# SEO 附加体检：复用竞品抓取缓存（零额外页面抓取），补采 robots/sitemap
+# ---------------------------------------------------------------------------
+SEO_PROGRESS_KEY = "geo:seo:{id}:progress"
+
+
+def _seo_publish(check_id: int, percent: int, message: str, status: str = "running"):
+    payload = {"id": check_id, "status": status,
+               "percent": percent, "message": message}
+    redis_client.set(SEO_PROGRESS_KEY.format(id=check_id),
+                     json.dumps(payload), ex=7200)
+
+
+def _fail_seo(check_id: int, message: str):
+    db = SessionLocal()
+    try:
+        check = db.get(SeoCheck, check_id)
+        if check and check.status not in ("done", "failed"):
+            check.status = "failed"
+            check.error = message[:500]
+            if check.user_id:
+                owner = db.get(User, check.user_id)
+                if owner and owner.role != "admin":
+                    charge_tokens(db, owner, SEO_COST, "refund",
+                                  note=f"SEO 体检 #{check_id} 失败退款",
+                                  task_id=check.report_id)
+            db.commit()
+        _seo_publish(check_id, 100, f"体检失败：{message}"[:200], status="failed")
+    finally:
+        db.close()
+
+
+@celery_app.task(bind=True, name="geo.seo_check", max_retries=0)
+def seo_check(self, check_id: int):
+    """SEO 体检：抓取结果复用缓存，只补采 robots.txt / sitemap.xml。"""
+    db = SessionLocal()
+    try:
+        check = db.get(SeoCheck, check_id)
+        if not check:
+            return {"error": "check not found"}
+        report = db.get(MonitorReport, check.report_id)
+        if not report:
+            raise RuntimeError("报告不存在")
+        _seo_publish(check_id, 20, "读取官网页面特征（复用监测缓存）…")
+        features, perf = fetch_features(report.url)
+        _seo_publish(check_id, 60, "检查 robots.txt / sitemap.xml 与 20 项 SEO 指标…")
+        result = build_seo_result(report.url, features, perf)
+        check.result = result
+        check.status = "done"
+        check.percent = 100
+        check.message = "SEO 体检完成"
+        db.commit()
+        _seo_publish(check_id, 100, "SEO 体检完成", status="done")
+        return {"check_id": check_id, "score": result["score"]}
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        _fail_seo(check_id, str(exc))
+        raise
     finally:
         db.close()
 

@@ -10,6 +10,7 @@ from app.api.competitor_routes import router as competitor_router
 from app.api.onboarding_routes import router as onboarding_router
 from app.api.patchkit_routes import router as patchkit_router
 from app.api.routes import router
+from app.api.seo_routes import router as seo_router
 from app.database import Base, engine, SessionLocal
 from app.models import MonitorReport, MonitorTask, User  # noqa: F401 确保建表
 from app.services.auth import SIGNUP_BONUS, hash_password, verify_password
@@ -34,6 +35,7 @@ app.include_router(admin_router)
 app.include_router(onboarding_router)
 app.include_router(competitor_router)
 app.include_router(patchkit_router)
+app.include_router(seo_router)
 
 # 默认管理员：admin / 123456（可用 GEO_ADMIN_PASSWORD 覆盖）
 ADMIN_USERNAME = os.environ.get("GEO_ADMIN_USERNAME", "admin")
@@ -52,6 +54,17 @@ def init_db():
             "ALTER TABLE monitor_tasks ADD COLUMN IF NOT EXISTS user_id INTEGER",
             "ALTER TABLE monitor_reports ADD COLUMN IF NOT EXISTS prediction JSON",
             "ALTER TABLE competitor_compares ADD COLUMN IF NOT EXISTS source VARCHAR(16) DEFAULT 'manual'",
+            """CREATE TABLE IF NOT EXISTS seo_checks (
+                id SERIAL PRIMARY KEY,
+                report_id INTEGER NOT NULL REFERENCES monitor_reports(id) ON DELETE CASCADE,
+                user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                status VARCHAR(16) NOT NULL DEFAULT 'pending',
+                percent INTEGER NOT NULL DEFAULT 0,
+                message VARCHAR(500) DEFAULT '',
+                result JSON, error VARCHAR(500),
+                created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+                updated_at TIMESTAMP DEFAULT NOW()
+            )""",
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS company_name VARCHAR(200)",
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS business VARCHAR(500)",
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS onboarded BOOLEAN DEFAULT FALSE",

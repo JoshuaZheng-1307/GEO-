@@ -129,6 +129,17 @@ class TokenInfoOut(BaseModel):
     signup_bonus: int
     competitor_cost: int = 15
     auto_competitor_cost: int = 25
+    seo_cost: int = 5
+
+
+class SeoOut(BaseModel):
+    id: int
+    report_id: int
+    status: str
+    percent: int = 0
+    message: str = ""
+    result: Optional[dict[str, Any]] = None
+    token_balance: Optional[int] = None
 
 
 class OnboardingIn(BaseModel):

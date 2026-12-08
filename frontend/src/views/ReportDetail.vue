@@ -470,6 +470,66 @@
       </template>
     </section>
 
+    <!-- SEO 附加体检 -->
+    <section class="card reveal" :style="{ '--delay': '520ms' }">
+      <header class="card-head">
+        <h2>SEO 体检 <span class="seo-extra">附加模块</span></h2>
+        <span v-if="seo?.result" class="verdict-tag good">SEO {{ seo.result.score }} / 100 · {{ seo.result.grade }} 级</span>
+      </header>
+
+      <template v-if="!seo?.result || seo.status !== 'done'">
+        <p class="sub">
+          对官网执行 <b>20 项标准 SEO 检查</b>（可索引性 / 元数据 / 内容结构 / 技术健康度），
+          输出逐项得分与可执行的修复建议。与 GEM 评分独立，
+          复用本次监测的抓取数据，消耗 <b>{{ pricing.seo_cost }} token</b>（失败自动退款）。
+        </p>
+        <div class="comp-actions">
+          <button class="seo-run" :disabled="seoRunning" @click="startSeoCheck">
+            <span v-if="seoRunning" class="spin-mini"></span>
+            {{ seoRunning ? '体检中…' : `开始 SEO 体检（${pricing.seo_cost} token）` }}
+          </button>
+          <span v-if="!auth.isLoggedIn.value" class="comp-note">请先登录后使用</span>
+        </div>
+        <div v-if="seoRunning" class="comp-progress">
+          <div class="bar"><i :style="{ width: (seo?.percent || 5) + '%' }"></i></div>
+          <span>{{ seo?.message || '已提交到队列…' }}</span>
+        </div>
+        <p v-if="seoError" class="comp-err">{{ seoError }}</p>
+      </template>
+
+      <template v-else>
+        <div class="seo-scoreline">
+          <div class="seo-big" :class="'grade-' + seo.result.grade.toLowerCase()">
+            {{ seo.result.score }}<small>/100</small>
+          </div>
+          <div class="seo-meta">
+            <b>{{ seo.result.grade }} 级</b>
+            <span>{{ seo.result.summary.passed }} 项通过 · {{ seo.result.summary.failed }} 项待修复</span>
+          </div>
+        </div>
+
+        <div v-for="g in seo.result.groups" :key="g.code" class="seo-group">
+          <div class="seo-group-head">
+            <b>{{ g.name }}</b>
+            <span>{{ g.score }} 分 · {{ g.passed }}/{{ g.count }} 项通过</span>
+          </div>
+          <div class="seo-checks">
+            <div v-for="c in seo.result.checks.filter(x => x.group === g.code)" :key="c.id"
+                 class="seo-check" :class="c.passed ? 'ok' : 'bad'">
+              <span class="seo-icon">{{ c.passed ? '✓' : '✕' }}</span>
+              <span class="seo-label">{{ c.label }}</span>
+              <span class="seo-actual">{{ c.actual }}</span>
+              <span class="seo-expect">期望 {{ c.expected }}</span>
+              <p v-if="!c.passed" class="seo-fix">→ {{ c.fix }}</p>
+            </div>
+          </div>
+        </div>
+
+        <p class="ana-note">{{ seo.result.disclaimer }}</p>
+        <button class="comp-again" @click="startSeoCheck">重新体检（{{ pricing.seo_cost }} token）</button>
+      </template>
+    </section>
+
     <router-link to="/" class="back-link">
       <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2">
         <path d="M15 6l-6 6 6 6" />
@@ -642,7 +702,7 @@ const predictedPct = computed(() => predictedNum.value)
 
 /* ============ 竞品对比 ============ */
 const DIM_CODES = ['S', 'H', 'E1', 'E2', 'P']
-const pricing = ref({ competitor_cost: 15 })
+const pricing = ref({ competitor_cost: 15, seo_cost: 5 })
 const compUrls = ref([''])
 const compare = ref(null)
 const compRunning = ref(false)
@@ -686,6 +746,12 @@ onMounted(async () => {
     const { data } = await api.latestCompare(props.id)
     compare.value = data
     if (['pending', 'running'].includes(data.status)) startCompPoll(data.id)
+  } catch { /* 尚未发起过 */ }
+  // 恢复最近一次 SEO 体检
+  try {
+    const { data } = await api.latestSeo(props.id)
+    seo.value = data
+    if (['pending', 'running'].includes(data.status)) pollSeo(data.id)
   } catch { /* 尚未发起过 */ }
 })
 
@@ -747,7 +813,47 @@ function startAutoCompare() {
     })
 }
 
-onBeforeUnmount(() => { if (compTimer) clearInterval(compTimer) })
+/* ============ SEO 附加体检 ============ */
+const seo = ref(null)
+const seoRunning = ref(false)
+const seoError = ref('')
+let seoTimer = null
+
+function startSeoCheck() {
+  seoError.value = ''
+  seoRunning.value = true
+  api.startSeo(props.id)
+    .then(({ data }) => {
+      seo.value = data
+      if (typeof data.token_balance === 'number') auth.setBalance(data.token_balance)
+      pollSeo(data.id)
+    })
+    .catch((e) => {
+      seoRunning.value = false
+      seoError.value = e.message || '发起 SEO 体检失败'
+    })
+}
+
+function pollSeo(checkId) {
+  seoRunning.value = true
+  seoTimer = setInterval(async () => {
+    try {
+      const { data } = await api.getSeo(checkId)
+      seo.value = data
+      if (['done', 'failed'].includes(data.status)) {
+        clearInterval(seoTimer)
+        seoTimer = null
+        seoRunning.value = false
+        if (data.status === 'failed') seoError.value = data.message || '体检失败'
+      }
+    } catch { /* 静默重试 */ }
+  }, 1800)
+}
+
+onBeforeUnmount(() => {
+  if (compTimer) clearInterval(compTimer)
+  if (seoTimer) clearInterval(seoTimer)
+})
 
 /* ============ 仪表盘 SVG 动画 ============ */
 const gaugeStyle = computed(() => {
@@ -1701,5 +1807,75 @@ td { padding: 10px 8px; border-bottom: 1px solid rgba(255,255,255,0.04); }
 
 @media (max-width: 760px) {
   .pred-list { grid-template-columns: 1fr; }
+}
+
+/* ============ SEO 附加体检 ============ */
+.seo-extra {
+  font-size: 10.5px; font-weight: 700;
+  color: #ffc857;
+  background: rgba(240,180,90,0.12);
+  border: 1px solid rgba(240,180,90,0.3);
+  padding: 2px 8px; border-radius: 999px;
+  margin-left: 8px; vertical-align: middle;
+}
+.seo-run {
+  padding: 10px 22px;
+  border: none; border-radius: var(--r-sm);
+  background: linear-gradient(135deg, #f0a46a, #ffc857);
+  color: #1a1205; font-size: 13.5px; font-weight: 800;
+  cursor: pointer;
+  display: inline-flex; align-items: center; gap: 8px;
+  transition: all var(--t-fast) var(--ease);
+}
+.seo-run:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.08); }
+.seo-run:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.seo-scoreline {
+  display: flex; align-items: center; gap: 18px;
+  margin: 12px 0 18px;
+  padding: 14px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: rgba(255,255,255,0.03);
+}
+.seo-big {
+  font-size: 38px; font-weight: 800;
+  line-height: 1; font-feature-settings: 'tnum';
+  color: #7be0a2;
+}
+.seo-big small { font-size: 14px; color: var(--text-mute); font-weight: 500; }
+.seo-big.grade-b { color: #ffc857; }
+.seo-big.grade-c { color: #f0a46a; }
+.seo-big.grade-d { color: #ff8a8a; }
+.seo-meta b { display: block; font-size: 14px; }
+.seo-meta span { font-size: 12px; color: var(--text-mute); }
+
+.seo-group { margin: 14px 0; }
+.seo-group-head {
+  display: flex; justify-content: space-between;
+  font-size: 12.5px; margin-bottom: 8px;
+  padding-bottom: 6px; border-bottom: 1px solid var(--border);
+}
+.seo-group-head b { color: var(--text); }
+.seo-group-head span { color: var(--text-mute); font-feature-settings: 'tnum'; }
+.seo-checks { display: flex; flex-direction: column; gap: 4px; }
+.seo-check {
+  display: flex; align-items: center; gap: 10px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.seo-check.ok { background: rgba(80,200,120,0.05); }
+.seo-check.bad { background: rgba(255,120,120,0.05); }
+.seo-icon { width: 14px; flex-shrink: 0; font-weight: 800; }
+.seo-check.ok .seo-icon { color: #7be0a2; }
+.seo-check.bad .seo-icon { color: #ff8a8a; }
+.seo-label { flex: 1; min-width: 140px; color: var(--text-soft); }
+.seo-actual { color: var(--text); font-feature-settings: 'tnum'; }
+.seo-expect { color: var(--text-mute); font-size: 11px; }
+.seo-fix {
+  width: 100%; margin: 2px 0 4px 24px;
+  font-size: 11.5px; color: #ffc857; line-height: 1.6;
 }
 </style>

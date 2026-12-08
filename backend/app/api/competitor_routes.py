@@ -67,7 +67,7 @@ def create_compare(report_id: int, payload: CompetitorIn,
     if not urls:
         raise HTTPException(400, "请至少提供一个有效的竞品官网")
 
-    ensure_can_run(user)
+    ensure_can_run(user, COMPETITOR_COST)
     if user.role != "admin":
         charge_tokens(db, user, -COMPETITOR_COST, "consume",
                       note=f"竞品对比（{len(urls)} 站）", task_id=task.id)
@@ -120,7 +120,7 @@ def create_auto_compare(report_id: int, db: Session = Depends(get_db),
     report = _report_access(report_id, db, user)
     task = report.task
 
-    ensure_can_run(user)
+    ensure_can_run(user, AUTO_COMPETITOR_COST)
     if user.role != "admin":
         charge_tokens(db, user, -AUTO_COMPETITOR_COST, "consume",
                       note="AI 竞品发现（TOP5 自动对比）", task_id=task.id)

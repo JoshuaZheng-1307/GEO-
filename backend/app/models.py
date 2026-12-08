@@ -91,6 +91,23 @@ class MonitorReport(Base):
     task = relationship("MonitorTask", back_populates="reports")
 
 
+class SeoCheck(Base):
+    """SEO 体检任务：报告的可选附加模块（每次 5 token）。"""
+    __tablename__ = "seo_checks"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    report_id = Column(Integer, ForeignKey("monitor_reports.id", ondelete="CASCADE"),
+                       nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    status = Column(String(16), default="pending", nullable=False)
+    percent = Column(Integer, default=0, nullable=False)
+    message = Column(String(500), default="")
+    result = Column(JSON, nullable=True)
+    error = Column(String(500), nullable=True)
+    created_at = Column(DateTime, default=dt.datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=dt.datetime.utcnow, onupdate=dt.datetime.utcnow)
+
+
 class CompetitorCompare(Base):
     """一次竞品对比任务：我方报告 vs N 个竞品官网（同一关键词集，公平比较）。"""
     __tablename__ = "competitor_compares"

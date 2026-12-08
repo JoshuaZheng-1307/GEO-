@@ -37,28 +37,32 @@ def analyze_site_compact(url: str, keywords: list, engines: list,
     """
     from app.services.analyzer import analyze  # 局部导入避免循环依赖
 
+    features, perf = fetch_features(url)
+    report = analyze(features, perf, keywords, engines, site_text=site_text)
+    return _compact(url, features, perf, report)
+
+
+def fetch_features(url: str) -> tuple:
+    """抓取（缓存 + 分布式锁）并返回 (PageFeatures, perf)——竞品/SEO 共用。
+
+    缓存的是可复用的解析结果而非原始 HTML，同一 URL 的 SEO 检查与竞品对比
+    只抓一次（TTL 内零成本）；并发请求由 SETNX 锁合并。
+    """
     key = _cache_key(url)
     cached = redis_client.get(key)
     if cached:
         payload = json.loads(cached)
-        features = PageFeatures(**payload["features"])
-        perf = payload["perf"]
-        report = analyze(features, perf, keywords, engines, site_text=site_text)
-        return _compact(url, features, perf, report)
+        return PageFeatures(**payload["features"]), payload["perf"]
 
     lock = LOCK_PREFIX + hashlib.md5(url.strip().lower().encode()).hexdigest()
     got_lock = redis_client.set(lock, "1", nx=True, ex=600)
     try:
         if not got_lock:
-            # 别的进程正在抓同一 URL：短暂等待后读缓存
             for _ in range(30):
                 cached = redis_client.get(key)
                 if cached:
                     payload = json.loads(cached)
-                    features = PageFeatures(**payload["features"])
-                    return _compact(url, features, payload["perf"],
-                                    analyze(features, payload["perf"], keywords,
-                                            engines, site_text=site_text))
+                    return PageFeatures(**payload["features"]), payload["perf"]
                 import time
                 time.sleep(2)
             raise RuntimeError("同一站点正在被其他任务分析，请稍后重试")
@@ -77,11 +81,9 @@ def analyze_site_compact(url: str, keywords: list, engines: list,
                 "image_size_mb": round(crawled.image_size_mb, 3),
             },
         }
-        report = analyze(features, perf, keywords, engines, site_text=site_text)
-        # 只缓存可序列化部分（不含报告——报告依赖关键词集，关键词不同结果不同）
         redis_client.set(key, json.dumps({"features": asdict(features), "perf": perf}),
                          ex=settings.COMPETITOR_CACHE_TTL)
-        return _compact(url, features, perf, report)
+        return features, perf
     finally:
         try:
             redis_client.delete(lock)

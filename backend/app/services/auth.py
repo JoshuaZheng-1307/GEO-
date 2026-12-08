@@ -26,6 +26,7 @@ TASK_COST = 10          # 每次监测消耗 token
 SIGNUP_BONUS = 50       # 注册赠送 token
 COMPETITOR_COST = settings.COMPETITOR_COST   # 手填竞品对比消耗 token
 AUTO_COMPETITOR_COST = settings.AUTO_COMPETITOR_COST  # AI 自动发现竞品消耗 token
+SEO_COST = settings.SEO_COST                          # SEO 附加体检消耗 token
 _PBKDF2_ROUNDS = 100_000
 _TOKEN_TTL_SECONDS = 7 * 24 * 3600   # 7 天
 
@@ -134,9 +135,9 @@ def charge_tokens(db: Session, user: User, amount: int, reason: str,
     return user.token_balance
 
 
-def ensure_can_run(user: User) -> None:
-    """任务可运行性检查：余额足够或为 admin。"""
+def ensure_can_run(user: User, cost: int = TASK_COST) -> None:
+    """任务可运行性检查：余额足够或为 admin（cost 按功能区分）。"""
     if user.role == "admin":
         return
-    if user.token_balance < TASK_COST:
-        raise HTTPException(402, f"token 余额不足（需 {TASK_COST}，余 {user.token_balance}），请联系管理员充值")
+    if user.token_balance < cost:
+        raise HTTPException(402, f"token 余额不足（需 {cost}，余 {user.token_balance}），请联系管理员充值")

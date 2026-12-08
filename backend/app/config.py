@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     AUTO_COMPETITOR_LIMIT: int = 5
     SEARCH_CACHE_TTL: int = 6 * 3600
 
+    # SEO 附加体检（可选模块）：单次扣费
+    SEO_COST: int = 5
+
     # 多生成式引擎模拟（可扩展为真实 API）
     SIMULATED_ENGINES: list = [
         "BaiduAI", "Perplexity", "ChatGLM", "Kimi", "Tongyi",
